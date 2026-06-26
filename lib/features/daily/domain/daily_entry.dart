@@ -116,11 +116,18 @@ class DailyEntry {
   bool get safetyAttentionNeeded => selfHarmThoughts >= 2;
 
   int get overloadScore {
-    final sensoryOverload = autismRelated['sensory_overload'] ?? sensoryLoad;
-    final socialExhaustion = autismRelated['social_exhaustion'] ?? socialLoad;
-    return ((sensoryOverload + socialExhaustion + sensoryLoad + socialLoad) / 4)
-        .round();
+    final sensoryOverload = _highest(
+      sensoryLoad,
+      autismRelated['sensory_overload'] ?? 0,
+    );
+    final socialExhaustion = _highest(
+      socialLoad,
+      autismRelated['social_exhaustion'] ?? 0,
+    );
+    return ((sensoryOverload + socialExhaustion) / 2).round();
   }
+
+  int _highest(int first, int second) => first >= second ? first : second;
 
   DailyEntry copyWith({
     DateTime? updatedAt,

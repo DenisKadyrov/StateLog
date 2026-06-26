@@ -29,7 +29,7 @@ ThemeData _baseTheme(ColorScheme scheme) {
       backgroundColor: scheme.surface,
       foregroundColor: scheme.onSurface,
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: 0,
       margin: EdgeInsets.zero,
       color: scheme.surfaceContainerLow,
