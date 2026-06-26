@@ -7,6 +7,7 @@ Minimalist privacy-first Flutter life log for regular self-observation. The app 
 - Daily check-in in 1-2 minutes.
 - Event log for overload, conflicts, shutdown/meltdown, energy spikes, sleep disruption, task paralysis, and impulsive actions.
 - Timeline with day-level state marks.
+- Calendar with day editing and post-factum daily entries.
 - Charts for mood, sleep, energy, anxiety, irritability, social load, and sensory load.
 - Period report for a specialist.
 - Manual JSON and CSV export.

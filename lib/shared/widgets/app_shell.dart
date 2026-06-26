@@ -35,9 +35,9 @@ class AppShell extends StatelessWidget {
             label: 'Событие',
           ),
           NavigationDestination(
-            icon: Icon(Icons.view_timeline_outlined),
-            selectedIcon: Icon(Icons.view_timeline),
-            label: 'Лента',
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
+            label: 'Календарь',
           ),
           NavigationDestination(
             icon: Icon(Icons.show_chart),
@@ -60,6 +60,7 @@ class AppShell extends StatelessWidget {
   }
 
   int _selectedIndex(String path) {
+    if (path.startsWith('/day')) return _paths.indexOf('/timeline');
     final index = _paths.indexOf(path);
     return index < 0 ? 0 : index;
   }

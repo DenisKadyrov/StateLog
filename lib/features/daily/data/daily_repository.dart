@@ -20,6 +20,14 @@ final todayEntryProvider = FutureProvider<DailyEntry>((ref) async {
   return entry ?? DailyEntry.emptyFor(today);
 });
 
+final dailyEntryForDateProvider = FutureProvider.family<DailyEntry, DateTime>((
+  ref,
+  date,
+) async {
+  final entry = await ref.watch(dailyRepositoryProvider).entryForDate(date);
+  return entry ?? DailyEntry.emptyFor(date);
+});
+
 class DailyRepository {
   DailyRepository(this._database);
 
@@ -106,14 +114,20 @@ class DailyRepository {
       for (final tag
           in saved.tags.map(_cleanTag).where((tag) => tag.isNotEmpty).toSet()) {
         final tagId = 'tag_$tag';
-        await txn.insert('tags', {
-          'id': tagId,
-          'name': tag,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        await txn.insert('entry_tags', {
-          'entry_id': saved.id,
-          'tag_id': tagId,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.insert(
+            'tags',
+            {
+              'id': tagId,
+              'name': tag,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.insert(
+            'entry_tags',
+            {
+              'entry_id': saved.id,
+              'tag_id': tagId,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore);
       }
     });
   }
@@ -152,15 +166,18 @@ class DailyRepository {
     DateTime now,
   ) async {
     for (final metric in values.entries) {
-      await txn.insert('symptom_metrics', {
-        'id': '${entryId}_${category}_${metric.key}',
-        'entry_id': entryId,
-        'category': category,
-        'metric': metric.key,
-        'value': metric.value,
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert(
+          'symptom_metrics',
+          {
+            'id': '${entryId}_${category}_${metric.key}',
+            'entry_id': entryId,
+            'category': category,
+            'metric': metric.key,
+            'value': metric.value,
+            'created_at': now.toIso8601String(),
+            'updated_at': now.toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
 

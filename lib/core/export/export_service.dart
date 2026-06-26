@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../features/daily/data/daily_repository.dart';
 import '../../features/daily/domain/daily_entry.dart';
 import '../../features/events/data/event_repository.dart';
-import '../../features/events/domain/life_event.dart';
 import '../../features/reports/domain/period_report.dart';
 
 final exportServiceProvider = Provider<ExportService>((ref) {

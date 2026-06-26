@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/charts/presentation/charts_screen.dart';
+import '../features/daily/presentation/day_entry_screen.dart';
 import '../features/events/presentation/event_screen.dart';
 import '../features/reports/presentation/report_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -27,6 +28,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/event',
             pageBuilder: (context, state) =>
                 _fadePage(state, const EventScreen()),
+          ),
+          GoRoute(
+            path: '/day/:date',
+            pageBuilder: (context, state) {
+              final date =
+                  DateTime.tryParse(state.pathParameters['date'] ?? '');
+              return _fadePage(
+                state,
+                DayEntryScreen(date: date ?? DateTime.now()),
+              );
+            },
           ),
           GoRoute(
             path: '/timeline',
