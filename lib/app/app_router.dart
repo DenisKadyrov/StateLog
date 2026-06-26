@@ -1,0 +1,65 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/charts/presentation/charts_screen.dart';
+import '../features/events/presentation/event_screen.dart';
+import '../features/reports/presentation/report_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import '../features/timeline/presentation/timeline_screen.dart';
+import '../features/today/presentation/today_screen.dart';
+import '../shared/widgets/app_shell.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: '/',
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) =>
+            AppShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+            path: '/',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const TodayScreen()),
+          ),
+          GoRoute(
+            path: '/event',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const EventScreen()),
+          ),
+          GoRoute(
+            path: '/timeline',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const TimelineScreen()),
+          ),
+          GoRoute(
+            path: '/charts',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const ChartsScreen()),
+          ),
+          GoRoute(
+            path: '/report',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const ReportScreen()),
+          ),
+          GoRoute(
+            path: '/settings',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const SettingsScreen()),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+CustomTransitionPage<void> _fadePage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      return FadeTransition(opacity: animation, child: child);
+    },
+  );
+}
