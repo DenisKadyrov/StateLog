@@ -10,6 +10,7 @@ FLUTTER_HOME="${FLUTTER_HOME:-$HOME/.local/share/flutter}"
 ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 ANDROID_API="${ANDROID_API:-36}"
 ANDROID_BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-36.0.0}"
+ANDROID_NDK="${ANDROID_NDK:-28.2.13676358}"
 FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
 JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
 LOCAL_NO_PROXY="localhost,127.0.0.1,::1"
@@ -31,12 +32,13 @@ Options:
   --no-checks            Skip flutter doctor/analyze/test checks.
   --android-api N        Android API level to install. Default: 36.
   --build-tools VERSION  Android build-tools version. Default: 36.0.0.
+  --ndk VERSION          Android NDK version to install. Default: 28.2.13676358.
   --flutter-home PATH    Flutter SDK directory. Default: ~/.local/share/flutter.
   --android-home PATH    Android SDK directory. Default: ~/Android/Sdk.
   -h, --help             Show this help.
 
 Environment overrides:
-  FLUTTER_HOME, ANDROID_HOME, ANDROID_API, ANDROID_BUILD_TOOLS, FLUTTER_CHANNEL, JAVA_HOME
+  FLUTTER_HOME, ANDROID_HOME, ANDROID_API, ANDROID_BUILD_TOOLS, ANDROID_NDK, FLUTTER_CHANNEL, JAVA_HOME
 USAGE
 }
 
@@ -103,6 +105,10 @@ parse_args() {
         ;;
       --build-tools)
         ANDROID_BUILD_TOOLS="${2:?Missing value for --build-tools}"
+        shift 2
+        ;;
+      --ndk)
+        ANDROID_NDK="${2:?Missing value for --ndk}"
         shift 2
         ;;
       --flutter-home)
@@ -324,7 +330,12 @@ install_android_sdk() {
     "platform-tools" \
     "platforms;android-$ANDROID_API" \
     "build-tools;$ANDROID_BUILD_TOOLS" \
+    "ndk;$ANDROID_NDK" \
     "cmdline-tools;latest"
+
+  if [[ ! -f "$ANDROID_HOME/ndk/$ANDROID_NDK/source.properties" ]]; then
+    die "Android NDK $ANDROID_NDK is incomplete at $ANDROID_HOME/ndk/$ANDROID_NDK. Delete that directory and rerun this script."
+  fi
 
   if [[ "$ACCEPT_LICENSES" -eq 1 ]]; then
     log "Accepting Android SDK licenses"
@@ -391,6 +402,7 @@ StateLog Arch setup
   android home:  $ANDROID_HOME
   android api:   $ANDROID_API
   build-tools:   $ANDROID_BUILD_TOOLS
+  ndk:           $ANDROID_NDK
   java home:     $JAVA_HOME
 EOF
 
