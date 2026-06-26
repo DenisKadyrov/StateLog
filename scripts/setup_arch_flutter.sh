@@ -11,6 +11,7 @@ ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 ANDROID_API="${ANDROID_API:-36}"
 ANDROID_BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-36.0.0}"
 FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
+JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
 UPDATE_SHELL_RC=1
 PREPARE_PROJECT=1
 ACCEPT_LICENSES=1
@@ -34,7 +35,7 @@ Options:
   -h, --help             Show this help.
 
 Environment overrides:
-  FLUTTER_HOME, ANDROID_HOME, ANDROID_API, ANDROID_BUILD_TOOLS, FLUTTER_CHANNEL
+  FLUTTER_HOME, ANDROID_HOME, ANDROID_API, ANDROID_BUILD_TOOLS, FLUTTER_CHANNEL, JAVA_HOME
 USAGE
 }
 
@@ -157,7 +158,9 @@ write_shell_env() {
 set -gx FLUTTER_HOME "$FLUTTER_HOME"
 set -gx ANDROID_HOME "$ANDROID_HOME"
 set -gx ANDROID_SDK_ROOT "$ANDROID_HOME"
+set -gx JAVA_HOME "$JAVA_HOME"
 fish_add_path "\$FLUTTER_HOME/bin"
+fish_add_path "\$JAVA_HOME/bin"
 fish_add_path "\$ANDROID_HOME/platform-tools"
 fish_add_path "\$ANDROID_HOME/cmdline-tools/latest/bin"
 # <<< statelog flutter env <<<
@@ -169,7 +172,8 @@ EOF
 export FLUTTER_HOME="$FLUTTER_HOME"
 export ANDROID_HOME="$ANDROID_HOME"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export PATH="\$FLUTTER_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
+export JAVA_HOME="$JAVA_HOME"
+export PATH="\$FLUTTER_HOME/bin:\$JAVA_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
 # <<< statelog flutter env <<<
 EOF
   fi
@@ -191,7 +195,7 @@ install_pacman_packages() {
     xz
     tar
     ca-certificates
-    jdk-openjdk
+    jdk17-openjdk
     clang
     cmake
     ninja
@@ -249,13 +253,14 @@ install_flutter() {
 install_android_sdk() {
   export ANDROID_HOME
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
-  export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+  export JAVA_HOME
+  export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
   mkdir -p "$ANDROID_HOME/cmdline-tools"
 
   if [[ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]]; then
     log "Installing Android command-line tools to $ANDROID_HOME"
-    local tmp_dir repo_xml tools_zip tools_url
+    local tmp_dir repo_xml tools_zip tools_url sdkmanager_bin extracted_root
     tmp_dir="$(mktemp -d)"
 
     repo_xml="$tmp_dir/repository2-1.xml"
@@ -266,9 +271,15 @@ install_android_sdk() {
 
     curl -fL "$tools_url" -o "$tmp_dir/cmdline-tools.zip"
     unzip -q "$tmp_dir/cmdline-tools.zip" -d "$tmp_dir"
+    sdkmanager_bin="$(find "$tmp_dir" -type f -path '*/bin/sdkmanager' -print -quit)"
+    [[ -n "$sdkmanager_bin" ]] || die "Could not find sdkmanager in Android command-line tools archive."
+    extracted_root="$(cd "$(dirname "$sdkmanager_bin")/.." && pwd)"
+
     rm -rf "$ANDROID_HOME/cmdline-tools/latest"
     mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
-    mv "$tmp_dir/cmdline-tools/"* "$ANDROID_HOME/cmdline-tools/latest/"
+    shopt -s dotglob
+    mv "$extracted_root"/* "$ANDROID_HOME/cmdline-tools/latest/"
+    shopt -u dotglob
     rm -rf "$tmp_dir"
   fi
 
@@ -305,7 +316,8 @@ configure_flutter() {
   export FLUTTER_HOME
   export ANDROID_HOME
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
-  export PATH="$FLUTTER_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+  export JAVA_HOME
+  export PATH="$FLUTTER_HOME/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
   need_cmd flutter
 
@@ -344,6 +356,7 @@ StateLog Arch setup
   android home:  $ANDROID_HOME
   android api:   $ANDROID_API
   build-tools:   $ANDROID_BUILD_TOOLS
+  java home:     $JAVA_HOME
 EOF
 
   if ! confirm "Proceed with installing packages and SDKs?"; then
@@ -366,7 +379,8 @@ Restart your shell or run:
   export FLUTTER_HOME="$FLUTTER_HOME"
   export ANDROID_HOME="$ANDROID_HOME"
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
-  export PATH="\$FLUTTER_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
+  export JAVA_HOME="$JAVA_HOME"
+  export PATH="\$FLUTTER_HOME/bin:\$JAVA_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
 
 For USB Android devices, log out and back in if the adbusers group was changed.
 EOF
