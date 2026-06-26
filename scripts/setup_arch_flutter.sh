@@ -12,6 +12,7 @@ ANDROID_API="${ANDROID_API:-36}"
 ANDROID_BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-36.0.0}"
 FLUTTER_CHANNEL="${FLUTTER_CHANNEL:-stable}"
 JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
+LOCAL_NO_PROXY="localhost,127.0.0.1,::1"
 UPDATE_SHELL_RC=1
 PREPARE_PROJECT=1
 ACCEPT_LICENSES=1
@@ -146,6 +147,7 @@ write_shell_env() {
 
   if grep -q 'statelog flutter env' "$rc_file"; then
     log "Shell env block already exists in $rc_file"
+    write_proxy_env "$rc_file"
     return 0
   fi
 
@@ -175,6 +177,37 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export JAVA_HOME="$JAVA_HOME"
 export PATH="\$FLUTTER_HOME/bin:\$JAVA_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
 # <<< statelog flutter env <<<
+EOF
+  fi
+
+  write_proxy_env "$rc_file"
+}
+
+write_proxy_env() {
+  local rc_file="$1"
+
+  if grep -q 'statelog local proxy env' "$rc_file"; then
+    log "Local proxy bypass block already exists in $rc_file"
+    return 0
+  fi
+
+  log "Writing localhost NO_PROXY bypass to $rc_file"
+
+  if [[ "$rc_file" == *fish/config.fish ]]; then
+    cat >>"$rc_file" <<EOF
+
+# >>> statelog local proxy env >>>
+set -gx NO_PROXY "$LOCAL_NO_PROXY,\$NO_PROXY"
+set -gx no_proxy "\$NO_PROXY"
+# <<< statelog local proxy env <<<
+EOF
+  else
+    cat >>"$rc_file" <<EOF
+
+# >>> statelog local proxy env >>>
+export NO_PROXY="$LOCAL_NO_PROXY,\${NO_PROXY:-}"
+export no_proxy="\$NO_PROXY"
+# <<< statelog local proxy env <<<
 EOF
   fi
 }
@@ -317,6 +350,8 @@ configure_flutter() {
   export ANDROID_HOME
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
   export JAVA_HOME
+  export NO_PROXY="$LOCAL_NO_PROXY,${NO_PROXY:-}"
+  export no_proxy="$NO_PROXY"
   export PATH="$FLUTTER_HOME/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
   need_cmd flutter
@@ -380,6 +415,8 @@ Restart your shell or run:
   export ANDROID_HOME="$ANDROID_HOME"
   export ANDROID_SDK_ROOT="$ANDROID_HOME"
   export JAVA_HOME="$JAVA_HOME"
+  export NO_PROXY="$LOCAL_NO_PROXY,\${NO_PROXY:-}"
+  export no_proxy="\$NO_PROXY"
   export PATH="\$FLUTTER_HOME/bin:\$JAVA_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH"
 
 For USB Android devices, log out and back in if the adbusers group was changed.
