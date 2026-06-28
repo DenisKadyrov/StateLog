@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/db/database_provider.dart';
 import '../../../core/security/security_service.dart';
@@ -24,6 +25,16 @@ class SettingsScreen extends ConsumerWidget {
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 16),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.tune),
+          title: const Text('Параметры дня'),
+          subtitle: const Text('Состав, значения и порядок списка'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go('/settings/parameters'),
+        ),
+        const Divider(),
+        const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -213,9 +224,8 @@ class _SecuritySettingsState extends ConsumerState<_SecuritySettings> {
         const SizedBox(height: 8),
         SwitchListTile(
           value: biometricEnabled,
-          onChanged: canUseBiometrics && widget.pinEnabled
-              ? _setBiometric
-              : null,
+          onChanged:
+              canUseBiometrics && widget.pinEnabled ? _setBiometric : null,
           contentPadding: EdgeInsets.zero,
           title: const Text('Биометрия'),
           subtitle: Text(

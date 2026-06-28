@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/empty_state.dart';
 import '../../daily/data/daily_repository.dart';
-import '../../daily/domain/daily_entry.dart';
+import '../../parameters/data/tracking_parameter_repository.dart';
+import '../../parameters/domain/tracking_parameter.dart';
 
 class ChartsScreen extends ConsumerWidget {
   const ChartsScreen({super.key});
@@ -12,89 +13,90 @@ class ChartsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(dailyEntriesProvider);
+    final parameters = ref.watch(trackingParametersProvider);
 
-    return entries.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) =>
-          Center(child: Text('Не удалось открыть графики: $error')),
-      data: (entries) {
-        if (entries.length < 2) {
-          return const EmptyState(
-            icon: Icons.show_chart,
-            title: 'Нужно хотя бы 2 дня',
-            message: 'Графики появятся после нескольких ежедневных записей.',
-          );
-        }
+    if (entries.isLoading || parameters.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (entries.hasError) {
+      return Center(
+        child: Text('Не удалось открыть графики: ${entries.error}'),
+      );
+    }
+    if (parameters.hasError) {
+      return Center(
+        child: Text('Не удалось открыть параметры: ${parameters.error}'),
+      );
+    }
 
-        final chronological = entries.reversed.toList();
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            Text('Графики', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 4),
-            Text(
-              'Динамика за сохранённые дни.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            _MetricChart(
-              title: 'Настроение',
-              minY: -5,
-              maxY: 5,
-              entries: chronological,
-              valueOf: (entry) => entry.mood.toDouble(),
-            ),
-            _MetricChart(
-              title: 'Сон',
-              minY: 0,
-              maxY: 14,
-              entries: chronological,
-              valueOf: (entry) => entry.sleepHours,
-            ),
-            _MetricChart(
-              title: 'Энергия',
-              entries: chronological,
-              valueOf: (entry) => entry.energy.toDouble(),
-            ),
-            _MetricChart(
-              title: 'Тревога',
-              entries: chronological,
-              valueOf: (entry) => entry.anxiety.toDouble(),
-            ),
-            _MetricChart(
-              title: 'Раздражительность',
-              entries: chronological,
-              valueOf: (entry) => entry.irritability.toDouble(),
-            ),
-            _MetricChart(
-              title: 'Социальная нагрузка',
-              entries: chronological,
-              valueOf: (entry) => entry.socialLoad.toDouble(),
-            ),
-            _MetricChart(
-              title: 'Сенсорная нагрузка',
-              entries: chronological,
-              valueOf: (entry) => entry.sensoryLoad.toDouble(),
-            ),
-          ],
-        );
-      },
+    final chronological = entries.requireValue.reversed.toList();
+    final chartData = <_ParameterSeries>[];
+    for (final parameter in parameters.requireValue.where(
+      (parameter) =>
+          parameter.active &&
+          (parameter.kind == TrackingParameterKind.scale ||
+              parameter.kind == TrackingParameterKind.number),
+    )) {
+      final values = chronological
+          .map((entry) => entry.parameterValues[parameter.id])
+          .whereType<num>()
+          .map((value) => value.toDouble())
+          .toList();
+      if (values.length >= 2) {
+        chartData.add(_ParameterSeries(parameter: parameter, values: values));
+      }
+    }
+
+    if (chartData.isEmpty) {
+      return const EmptyState(
+        icon: Icons.show_chart,
+        title: 'Нужно хотя бы 2 значения',
+        message: 'Графики появятся после нескольких ежедневных записей.',
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Text('Графики', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 4),
+        Text(
+          'Динамика активных числовых параметров.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+        for (final data in chartData)
+          _MetricChart(
+            title: data.parameter.name,
+            unit: data.parameter.unit,
+            minY: data.parameter.min,
+            maxY: data.parameter.max,
+            values: data.values,
+          ),
+      ],
     );
   }
+}
+
+class _ParameterSeries {
+  const _ParameterSeries({required this.parameter, required this.values});
+
+  final TrackingParameter parameter;
+  final List<double> values;
 }
 
 class _MetricChart extends StatelessWidget {
   const _MetricChart({
     required this.title,
-    required this.entries,
-    required this.valueOf,
-    this.minY = 0,
-    this.maxY = 10,
+    required this.unit,
+    required this.values,
+    required this.minY,
+    required this.maxY,
   });
 
   final String title;
-  final List<DailyEntry> entries;
-  final double Function(DailyEntry entry) valueOf;
+  final String unit;
+  final List<double> values;
   final double minY;
   final double maxY;
 
@@ -102,9 +104,10 @@ class _MetricChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final spots = [
-      for (var index = 0; index < entries.length; index++)
-        FlSpot(index.toDouble(), valueOf(entries[index])),
+      for (var index = 0; index < values.length; index++)
+        FlSpot(index.toDouble(), values[index]),
     ];
+    final interval = (maxY - minY) / 2;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -113,14 +116,17 @@ class _MetricChart extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              unit.isEmpty ? title : '$title, $unit',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 12),
             SizedBox(
               height: 160,
               child: LineChart(
                 LineChartData(
                   minX: 0,
-                  maxX: (entries.length - 1).toDouble(),
+                  maxX: (values.length - 1).toDouble(),
                   minY: minY,
                   maxY: maxY,
                   gridData: FlGridData(
@@ -145,14 +151,12 @@ class _MetricChart extends StatelessWidget {
                     leftTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        reservedSize: 30,
-                        interval: title == 'Сон' ? 7 : 5,
-                        getTitlesWidget: (value, meta) {
-                          return Text(
-                            value.round().toString(),
-                            style: Theme.of(context).textTheme.labelSmall,
-                          );
-                        },
+                        reservedSize: 38,
+                        interval: interval,
+                        getTitlesWidget: (value, meta) => Text(
+                          _number(value),
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
                     ),
                   ),
@@ -176,5 +180,11 @@ class _MetricChart extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _number(double value) {
+    return value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toStringAsFixed(1);
   }
 }

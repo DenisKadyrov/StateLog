@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/charts/presentation/charts_screen.dart';
 import '../features/daily/presentation/day_entry_screen.dart';
 import '../features/events/presentation/event_screen.dart';
+import '../features/parameters/presentation/parameter_settings_screen.dart';
 import '../features/reports/presentation/report_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/timeline/presentation/timeline_screen.dart';
@@ -59,6 +60,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/settings',
             pageBuilder: (context, state) =>
                 _fadePage(state, const SettingsScreen()),
+          ),
+          GoRoute(
+            path: '/settings/parameters',
+            pageBuilder: (context, state) =>
+                _fadePage(state, const ParameterSettingsScreen()),
           ),
         ],
       ),

@@ -1,7 +1,7 @@
 name: state_log
 description: Minimalist privacy-first life log for mood, sleep, overload, and events.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -20,6 +20,7 @@ dependencies:
   uuid: ^4.5.1
   fl_chart: ^0.69.2
   share_plus: ^10.1.4
+  file_selector: ^1.1.0
   csv: ^6.0.0
   crypto: ^3.0.6
 

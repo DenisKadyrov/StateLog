@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
@@ -82,7 +84,7 @@ class DailyRepository {
   Future<void> upsert(DailyEntry entry) async {
     final db = await _database.instance;
     final now = DateTime.now();
-    final saved = entry.copyWith(updatedAt: now);
+    final saved = _syncLegacyValues(entry.copyWith(updatedAt: now));
 
     await db.transaction((txn) async {
       await txn.insert(
@@ -105,6 +107,31 @@ class DailyRepository {
         saved.autismRelated,
         now,
       );
+
+      await txn.delete(
+        'tracking_values',
+        where: 'entry_id = ?',
+        whereArgs: [saved.id],
+      );
+      final parameterRows = await txn.query(
+        'tracking_parameters',
+        columns: ['id', 'current_version'],
+      );
+      final versions = {
+        for (final row in parameterRows)
+          row['id']! as String: row['current_version']! as int,
+      };
+      for (final value in saved.parameterValues.entries) {
+        final version = versions[value.key];
+        if (version == null) continue;
+        await txn.insert('tracking_values', {
+          'entry_id': saved.id,
+          'parameter_id': value.key,
+          'parameter_version_id': '${value.key}_v$version',
+          'value_json': jsonEncode(value.value),
+          'updated_at': now.toIso8601String(),
+        });
+      }
 
       await txn.delete(
         'entry_tags',
@@ -200,6 +227,11 @@ class DailyRepository {
       ''',
       [row['id']],
     );
+    final trackedValues = await db.query(
+      'tracking_values',
+      where: 'entry_id = ?',
+      whereArgs: [row['id']],
+    );
 
     Map<String, int> category(String name) {
       return {
@@ -232,6 +264,11 @@ class DailyRepository {
       depression: category('depression'),
       hypomania: category('hypomania'),
       autismRelated: category('autism_related'),
+      parameterValues: {
+        for (final value in trackedValues)
+          value['parameter_id']! as String:
+              jsonDecode(value['value_json']! as String),
+      },
       tags: tags.map((tag) => tag['name']! as String).toList(),
       notes: row['notes']! as String,
     );
@@ -239,4 +276,35 @@ class DailyRepository {
 
   String _cleanTag(String tag) =>
       tag.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+
+  DailyEntry _syncLegacyValues(DailyEntry entry) {
+    int integer(String id, int fallback) {
+      final value = entry.parameterValues[id];
+      return value is num ? value.round() : fallback;
+    }
+
+    double decimal(String id, double fallback) {
+      final value = entry.parameterValues[id];
+      return value is num ? value.toDouble() : fallback;
+    }
+
+    return entry.copyWith(
+      mood: integer('mood', entry.mood),
+      energy: integer('energy', entry.energy),
+      anxiety: integer('anxiety', entry.anxiety),
+      irritability: integer('irritability', entry.irritability),
+      stress: integer('stress', entry.stress),
+      sleepHours: decimal('sleep_hours', entry.sleepHours),
+      sleepQuality: integer('sleep_quality', entry.sleepQuality),
+      socialLoad: integer('social_load', entry.socialLoad),
+      sensoryLoad: integer('sensory_load', entry.sensoryLoad),
+      productivity: integer('productivity', entry.productivity),
+      concentration: integer('concentration', entry.concentration),
+      motivation: integer('motivation', entry.motivation),
+      selfHarmThoughts: integer(
+        'self_harm_thoughts',
+        entry.selfHarmThoughts,
+      ),
+    );
+  }
 }

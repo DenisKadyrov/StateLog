@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/security/safety_panel.dart';
 import '../../../core/time/date_formats.dart';
 import '../../../shared/widgets/metric_slider.dart';
+import '../../parameters/data/tracking_parameter_repository.dart';
+import '../../parameters/domain/tracking_parameter.dart';
 import '../../reports/application/report_controller.dart';
 import '../data/daily_repository.dart';
 import '../domain/daily_entry.dart';
@@ -27,22 +29,7 @@ class DailyEntryForm extends ConsumerStatefulWidget {
 }
 
 class _DailyEntryFormState extends ConsumerState<DailyEntryForm> {
-  late int mood;
-  late int energy;
-  late int anxiety;
-  late int irritability;
-  late int stress;
-  late double sleepHours;
-  late int sleepQuality;
-  late int socialLoad;
-  late int sensoryLoad;
-  late int productivity;
-  late int concentration;
-  late int motivation;
-  late int selfHarmThoughts;
-  late Map<String, int> depression;
-  late Map<String, int> hypomania;
-  late Map<String, int> autismRelated;
+  late Map<String, Object?> parameterValues;
   late TextEditingController notesController;
   late TextEditingController tagsController;
   bool saving = false;
@@ -50,23 +37,21 @@ class _DailyEntryFormState extends ConsumerState<DailyEntryForm> {
   @override
   void initState() {
     super.initState();
-    final entry = widget.initial;
-    mood = entry.mood;
-    energy = entry.energy;
-    anxiety = entry.anxiety;
-    irritability = entry.irritability;
-    stress = entry.stress;
-    sleepHours = entry.sleepHours;
-    sleepQuality = entry.sleepQuality;
-    socialLoad = entry.socialLoad;
-    sensoryLoad = entry.sensoryLoad;
-    productivity = entry.productivity;
-    concentration = entry.concentration;
-    motivation = entry.motivation;
-    selfHarmThoughts = entry.selfHarmThoughts;
-    depression = Map.of(entry.depression);
-    hypomania = Map.of(entry.hypomania);
-    autismRelated = Map.of(entry.autismRelated);
+    _load(widget.initial);
+  }
+
+  @override
+  void didUpdateWidget(covariant DailyEntryForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initial.id != widget.initial.id) {
+      notesController.dispose();
+      tagsController.dispose();
+      _load(widget.initial);
+    }
+  }
+
+  void _load(DailyEntry entry) {
+    parameterValues = Map<String, Object?>.of(entry.parameterValues);
     notesController = TextEditingController(text: entry.notes);
     tagsController = TextEditingController(text: entry.tags.join(', '));
   }
@@ -80,269 +65,146 @@ class _DailyEntryFormState extends ConsumerState<DailyEntryForm> {
 
   @override
   Widget build(BuildContext context) {
+    final parameters = ref.watch(trackingParametersProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final title = widget.title ?? fullDayFormat.format(widget.initial.date);
-    final subtitle = widget.subtitle ??
-        '1-2 минуты: сон, состояние, нагрузка и короткий контекст.';
+    final subtitle = widget.subtitle ?? 'Отметь день в своём обычном списке.';
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: [
-        if (widget.showDateHeader) ...[
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineSmall,
+    return parameters.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Center(
+        child: Text('Не удалось открыть параметры: $error'),
+      ),
+      data: (allParameters) {
+        final active =
+            allParameters.where((parameter) => parameter.active).toList();
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            if (widget.showDateHeader) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                  Icon(Icons.shield_outlined, color: colorScheme.primary),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 18),
+            ],
+            for (var index = 0; index < active.length; index++) ...[
+              _ParameterInput(
+                parameter: active[index],
+                value: _valueFor(active[index]),
+                onChanged: (value) => setState(
+                  () => parameterValues[active[index].id] = value,
                 ),
               ),
-              Icon(Icons.shield_outlined, color: colorScheme.primary),
+              if (_needsSafetyAttention(active[index]))
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: SafetyPanel(),
+                ),
+              if (index != active.length - 1)
+                Divider(color: colorScheme.outlineVariant),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 20),
-        ],
-        _Section(
-          title: 'Основное',
-          children: [
-            MetricSlider(
-              label: 'Настроение',
-              value: mood.toDouble(),
-              min: -5,
-              max: 5,
-              divisions: 10,
-              onChanged: (value) => setState(() => mood = value.round()),
-              formatValue: (value) => value.round() > 0
-                  ? '+${value.round()}'
-                  : value.round().toString(),
+            const SizedBox(height: 16),
+            TextField(
+              controller: tagsController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Теги',
+                hintText: 'work, noise, fatigue',
+                prefixIcon: Icon(Icons.sell_outlined),
+              ),
             ),
-            _scale('Энергия', energy, (value) => energy = value),
-            _scale('Тревога', anxiety, (value) => anxiety = value),
-            _scale(
-              'Раздражительность',
-              irritability,
-              (value) => irritability = value,
+            const SizedBox(height: 12),
+            TextField(
+              controller: notesController,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Заметка',
+                hintText: 'Опционально',
+                prefixIcon: Icon(Icons.notes_outlined),
+              ),
             ),
-            _scale('Стресс', stress, (value) => stress = value),
-            MetricSlider(
-              label: 'Сон',
-              value: sleepHours,
-              min: 0,
-              max: 14,
-              divisions: 28,
-              onChanged: (value) =>
-                  setState(() => sleepHours = (value * 2).round() / 2),
-              formatValue: (value) =>
-                  '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1)} ч',
-            ),
-            _scale(
-              'Качество сна',
-              sleepQuality,
-              (value) => sleepQuality = value,
-            ),
-            _scale(
-              'Социальная нагрузка',
-              socialLoad,
-              (value) => socialLoad = value,
-            ),
-            _scale(
-              'Сенсорная нагрузка',
-              sensoryLoad,
-              (value) => sensoryLoad = value,
-            ),
-            _scale(
-              'Продуктивность',
-              productivity,
-              (value) => productivity = value,
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: saving ? null : () => _save(active),
+              icon: saving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_outlined),
+              label: Text(saving ? 'Сохраняю' : 'Сохранить'),
             ),
           ],
-        ),
-        _Section(
-          title: 'Фокус и спад',
-          initiallyExpanded: false,
-          children: [
-            _scale(
-              'Концентрация',
-              concentration,
-              (value) => concentration = value,
-            ),
-            _scale('Мотивация', motivation, (value) => motivation = value),
-            _mapScale('Потеря интереса', depression, 'loss_of_interest'),
-            _mapScale('Усталость', depression, 'fatigue'),
-            _mapScale('Самокритика/вина', depression, 'self_criticism'),
-            _mapScale('Изменение аппетита', depression, 'appetite_change'),
-          ],
-        ),
-        _Section(
-          title: 'Подъём и импульсивность',
-          initiallyExpanded: false,
-          children: [
-            _mapScale('Приподнятость', hypomania, 'elevated_mood'),
-            _mapScale(
-              'Меньше потребность во сне',
-              hypomania,
-              'reduced_need_for_sleep',
-            ),
-            _mapScale('Ускоренные мысли', hypomania, 'racing_thoughts'),
-            _mapScale('Разговорчивость', hypomania, 'talkativeness'),
-            _mapScale('Импульсивность', hypomania, 'impulsivity'),
-            _mapScale(
-              'Целенаправленная активность',
-              hypomania,
-              'increased_goal_directed_activity',
-            ),
-          ],
-        ),
-        _Section(
-          title: 'Перегрузка',
-          initiallyExpanded: false,
-          children: [
-            _mapScale(
-              'Сенсорная перегрузка',
-              autismRelated,
-              'sensory_overload',
-            ),
-            _mapScale(
-              'Социальное истощение',
-              autismRelated,
-              'social_exhaustion',
-            ),
-            _mapScale('Маскирование', autismRelated, 'masking_level'),
-            _mapScale('Срыв рутины', autismRelated, 'routine_disruption'),
-            _mapScale(
-              'Сложно переключаться',
-              autismRelated,
-              'difficulty_switching_tasks',
-            ),
-            SwitchListTile(
-              value: (autismRelated['shutdown'] ?? 0) == 1,
-              onChanged: (value) =>
-                  setState(() => autismRelated['shutdown'] = value ? 1 : 0),
-              title: const Text('Shutdown'),
-              contentPadding: EdgeInsets.zero,
-            ),
-            SwitchListTile(
-              value: (autismRelated['meltdown'] ?? 0) == 1,
-              onChanged: (value) =>
-                  setState(() => autismRelated['meltdown'] = value ? 1 : 0),
-              title: const Text('Meltdown'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ],
-        ),
-        _Section(
-          title: 'Safety',
-          initiallyExpanded: false,
-          children: [
-            SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('0')),
-                ButtonSegment(value: 1, label: Text('1')),
-                ButtonSegment(value: 2, label: Text('2')),
-                ButtonSegment(value: 3, label: Text('3')),
-              ],
-              selected: {selfHarmThoughts},
-              onSelectionChanged: (values) =>
-                  setState(() => selfHarmThoughts = values.first),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '0 — нет, 1 — мимолётные мысли, 2 — навязчивые мысли, 3 — есть риск действия.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (selfHarmThoughts >= 2) ...[
-              const SizedBox(height: 12),
-              const SafetyPanel(),
-            ],
-          ],
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: tagsController,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Теги',
-            hintText: 'work, noise, fatigue',
-            prefixIcon: Icon(Icons.sell_outlined),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: notesController,
-          minLines: 3,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            labelText: 'Комментарий',
-            hintText: 'Опционально',
-            prefixIcon: Icon(Icons.notes_outlined),
-          ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: saving ? null : _save,
-          icon: saving
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.save_outlined),
-          label: Text(saving ? 'Сохраняю' : 'Сохранить'),
-        ),
-      ],
+        );
+      },
     );
   }
 
-  Widget _scale(String label, int value, ValueChanged<int> onChanged) {
-    return MetricSlider(
-      label: label,
-      value: value.toDouble(),
-      min: 0,
-      max: 10,
-      divisions: 10,
-      onChanged: (next) => setState(() => onChanged(next.round())),
-    );
+  Object _valueFor(TrackingParameter parameter) {
+    final stored = parameterValues[parameter.id];
+    return switch (parameter.kind) {
+      TrackingParameterKind.scale ||
+      TrackingParameterKind.number =>
+        stored is num
+            ? stored.toDouble().clamp(parameter.min, parameter.max)
+            : parameter.normalizedDefaultValue(),
+      TrackingParameterKind.boolean =>
+        stored is bool ? stored : parameter.normalizedDefaultValue(),
+      TrackingParameterKind.choice => stored is String &&
+              parameter.options.any((option) => option.id == stored)
+          ? stored
+          : parameter.normalizedDefaultValue(),
+    };
   }
 
-  Widget _mapScale(String label, Map<String, int> map, String key) {
-    return _scale(label, map[key] ?? 0, (value) => map[key] = value);
+  bool _needsSafetyAttention(TrackingParameter parameter) {
+    final value = _valueFor(parameter);
+    return parameter.id == 'self_harm_thoughts' && value is num && value >= 2;
   }
 
-  Future<void> _save() async {
+  Future<void> _save(List<TrackingParameter> active) async {
     setState(() => saving = true);
+    final values = Map<String, Object?>.of(parameterValues);
+    for (final parameter in active) {
+      values[parameter.id] = _valueFor(parameter);
+    }
     final entry = widget.initial.copyWith(
-      mood: mood,
-      energy: energy,
-      anxiety: anxiety,
-      irritability: irritability,
-      stress: stress,
-      sleepHours: sleepHours,
-      sleepQuality: sleepQuality,
-      socialLoad: socialLoad,
-      sensoryLoad: sensoryLoad,
-      productivity: productivity,
-      concentration: concentration,
-      motivation: motivation,
-      selfHarmThoughts: selfHarmThoughts,
-      depression: depression,
-      hypomania: hypomania,
-      autismRelated: autismRelated,
+      parameterValues: values,
       tags: _parseTags(tagsController.text),
       notes: notesController.text.trim(),
     );
 
-    await ref.read(dailyRepositoryProvider).upsert(entry);
-    ref.invalidate(todayEntryProvider);
-    ref.invalidate(dailyEntryForDateProvider(widget.initial.date));
-    ref.invalidate(dailyEntriesProvider);
-    ref.invalidate(periodReportProvider);
+    try {
+      await ref.read(dailyRepositoryProvider).upsert(entry);
+      ref.invalidate(todayEntryProvider);
+      ref.invalidate(dailyEntryForDateProvider(widget.initial.date));
+      ref.invalidate(dailyEntriesProvider);
+      ref.invalidate(periodReportProvider);
 
-    if (!mounted) return;
-    setState(() => saving = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Запись сохранена')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Запись сохранена')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   List<String> _parseTags(String text) {
@@ -355,27 +217,208 @@ class _DailyEntryFormState extends ConsumerState<DailyEntryForm> {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({
-    required this.title,
-    required this.children,
-    this.initiallyExpanded = true,
+class _ParameterInput extends StatelessWidget {
+  const _ParameterInput({
+    required this.parameter,
+    required this.value,
+    required this.onChanged,
   });
 
-  final String title;
-  final List<Widget> children;
-  final bool initiallyExpanded;
+  final TrackingParameter parameter;
+  final Object value;
+  final ValueChanged<Object> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        shape: const RoundedRectangleBorder(side: BorderSide.none),
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        children: children,
+    return switch (parameter.kind) {
+      TrackingParameterKind.scale => _ScaleParameterInput(
+          parameter: parameter,
+          value: (value as num).toDouble(),
+          onChanged: onChanged,
+        ),
+      TrackingParameterKind.number => _NumberParameterInput(
+          parameter: parameter,
+          value: (value as num).toDouble(),
+          onChanged: onChanged,
+        ),
+      TrackingParameterKind.boolean => SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(parameter.name),
+          subtitle: Text(value == true ? 'Да' : 'Нет'),
+          value: value == true,
+          onChanged: onChanged,
+        ),
+      TrackingParameterKind.choice => _ChoiceParameterInput(
+          parameter: parameter,
+          value: value as String,
+          onChanged: onChanged,
+        ),
+    };
+  }
+}
+
+class _ScaleParameterInput extends StatelessWidget {
+  const _ScaleParameterInput({
+    required this.parameter,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final TrackingParameter parameter;
+  final double value;
+  final ValueChanged<Object> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        MetricSlider(
+          label: parameter.name,
+          value: value,
+          min: parameter.min,
+          max: parameter.max,
+          divisions: parameter.divisions,
+          onChanged: (next) => onChanged(_snap(next, parameter.step)),
+          formatValue: parameter.formatValue,
+        ),
+        if (parameter.minLabel.isNotEmpty || parameter.maxLabel.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    parameter.minLabel,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    parameter.maxLabel,
+                    textAlign: TextAlign.right,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  double _snap(double value, double step) {
+    return ((value - parameter.min) / step).round() * step + parameter.min;
+  }
+}
+
+class _NumberParameterInput extends StatelessWidget {
+  const _NumberParameterInput({
+    required this.parameter,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final TrackingParameter parameter;
+  final double value;
+  final ValueChanged<Object> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 64,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              parameter.name,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ),
+          IconButton.outlined(
+            tooltip: 'Уменьшить',
+            onPressed: value <= parameter.min
+                ? null
+                : () => onChanged(
+                      (value - parameter.step).clamp(
+                        parameter.min,
+                        parameter.max,
+                      ),
+                    ),
+            icon: const Icon(Icons.remove),
+          ),
+          SizedBox(
+            width: 72,
+            child: Text(
+              parameter.formatValue(value),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          IconButton.outlined(
+            tooltip: 'Увеличить',
+            onPressed: value >= parameter.max
+                ? null
+                : () => onChanged(
+                      (value + parameter.step).clamp(
+                        parameter.min,
+                        parameter.max,
+                      ),
+                    ),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChoiceParameterInput extends StatelessWidget {
+  const _ChoiceParameterInput({
+    required this.parameter,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final TrackingParameter parameter;
+  final String value;
+  final ValueChanged<Object> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = parameter.options.any((option) => option.id == value)
+        ? value
+        : parameter.options.first.id;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              parameter.name,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: DropdownButton<String>(
+              value: selected,
+              isExpanded: true,
+              items: [
+                for (final option in parameter.options)
+                  DropdownMenuItem(
+                    value: option.id,
+                    child: Text(
+                      option.label,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (next) {
+                if (next != null) onChanged(next);
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

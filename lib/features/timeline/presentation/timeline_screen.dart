@@ -8,6 +8,8 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../daily/data/daily_repository.dart';
 import '../../daily/domain/daily_entry.dart';
 import '../../events/data/event_repository.dart';
+import '../../parameters/data/tracking_parameter_repository.dart';
+import '../../parameters/domain/tracking_parameter.dart';
 
 final timelineTagProvider = StateProvider<String?>((ref) => null);
 final timelineMonthProvider = StateProvider<DateTime>((ref) {
@@ -22,6 +24,7 @@ class TimelineScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(dailyEntriesProvider);
     final events = ref.watch(eventsProvider);
+    final parameters = ref.watch(trackingParametersProvider);
     final selectedTag = ref.watch(timelineTagProvider);
     final visibleMonth = ref.watch(timelineMonthProvider);
 
@@ -40,6 +43,9 @@ class TimelineScreen extends ConsumerWidget {
         final entriesByDate = {
           for (final entry in entries) dayKey(entry.date): entry,
         };
+        final summaryParameters = (parameters.valueOrNull ?? [])
+            .where((parameter) => parameter.active)
+            .toList();
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -125,6 +131,7 @@ class TimelineScreen extends ConsumerWidget {
               for (final entry in filtered)
                 _EntryTile(
                   entry: entry,
+                  parameters: summaryParameters,
                   onTap: () => context.go('/day/${dayKey(entry.date)}'),
                 ),
           ],
@@ -148,9 +155,14 @@ class TimelineScreen extends ConsumerWidget {
 }
 
 class _EntryTile extends StatelessWidget {
-  const _EntryTile({required this.entry, required this.onTap});
+  const _EntryTile({
+    required this.entry,
+    required this.parameters,
+    required this.onTap,
+  });
 
   final DailyEntry entry;
+  final List<TrackingParameter> parameters;
   final VoidCallback onTap;
 
   @override
@@ -188,10 +200,6 @@ class _EntryTile extends StatelessWidget {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
-                        Text(
-                          _signed(entry.mood),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -199,22 +207,17 @@ class _EntryTile extends StatelessWidget {
                       spacing: 10,
                       runSpacing: 6,
                       children: [
-                        _MiniMetric(
-                          icon: Icons.bolt_outlined,
-                          text: 'энергия ${entry.energy}',
-                        ),
-                        _MiniMetric(
-                          icon: Icons.bedtime_outlined,
-                          text: '${_sleepLabel(entry.sleepHours)} ч',
-                        ),
-                        _MiniMetric(
-                          icon: Icons.air_outlined,
-                          text: 'тревога ${entry.anxiety}',
-                        ),
-                        _MiniMetric(
-                          icon: Icons.volume_up_outlined,
-                          text: 'сенс. ${entry.sensoryLoad}',
-                        ),
+                        for (final parameter in parameters
+                            .where(
+                              (parameter) => entry.parameterValues
+                                  .containsKey(parameter.id),
+                            )
+                            .take(4))
+                          _MiniMetric(
+                            icon: Icons.tune,
+                            text: '${parameter.name} '
+                                '${parameter.formatValue(entry.parameterValues[parameter.id])}',
+                          ),
                       ],
                     ),
                     if (entry.possibleHypomaniaPattern ||
@@ -250,11 +253,6 @@ class _EntryTile extends StatelessWidget {
       ),
     );
   }
-
-  String _signed(int value) => value > 0 ? '+$value' : '$value';
-
-  String _sleepLabel(double hours) =>
-      hours.toStringAsFixed(hours % 1 == 0 ? 0 : 1);
 }
 
 Color entryStateColor(BuildContext context, DailyEntry entry) {

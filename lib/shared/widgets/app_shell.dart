@@ -61,6 +61,7 @@ class AppShell extends StatelessWidget {
 
   int _selectedIndex(String path) {
     if (path.startsWith('/day')) return _paths.indexOf('/timeline');
+    if (path.startsWith('/settings')) return _paths.indexOf('/settings');
     final index = _paths.indexOf(path);
     return index < 0 ? 0 : index;
   }

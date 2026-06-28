@@ -87,34 +87,50 @@ class _ReportSummary extends StatelessWidget {
             const SizedBox(height: 14),
             _ReportRow(label: 'Записей', value: '${report.entryCount}'),
             _ReportRow(label: 'Событий', value: '${report.eventCount}'),
-            _ReportRow(
-              label: 'Средний сон',
-              value: '${report.averageSleep.toStringAsFixed(1)} ч',
-            ),
-            _ReportRow(
-              label: 'Среднее настроение',
-              value: report.averageMood.toStringAsFixed(1),
-            ),
-            _ReportRow(
-              label: 'Средняя энергия',
-              value: report.averageEnergy.toStringAsFixed(1),
-            ),
-            _ReportRow(
-              label: 'Дней с тревогой >= 7',
-              value: '${report.highAnxietyDays}',
-            ),
-            _ReportRow(
-              label: 'Энергия >= 8 и сон < 6 ч',
-              value: '${report.highEnergyLowSleepDays}',
-            ),
-            _ReportRow(
-              label: 'Дней с перегрузкой',
-              value: '${report.overloadDays}',
-            ),
-            _ReportRow(
-              label: 'Периоды для обсуждения',
-              value: '${report.possibleHypomaniaDays}',
-            ),
+            if (report.parameterAverages.isEmpty) ...[
+              _ReportRow(
+                label: 'Средний сон',
+                value: '${report.averageSleep.toStringAsFixed(1)} ч',
+              ),
+              _ReportRow(
+                label: 'Среднее настроение',
+                value: report.averageMood.toStringAsFixed(1),
+              ),
+              _ReportRow(
+                label: 'Средняя энергия',
+                value: report.averageEnergy.toStringAsFixed(1),
+              ),
+            ] else
+              for (final summary in report.parameterAverages)
+                _ReportRow(
+                  label: 'Среднее · ${summary.name}',
+                  value: '${summary.average.toStringAsFixed(1)}'
+                      '${summary.unit.isEmpty ? '' : ' ${summary.unit}'}',
+                ),
+            if (report.activeParameterIds.contains('anxiety'))
+              _ReportRow(
+                label: 'Дней с тревогой >= 7',
+                value: '${report.highAnxietyDays}',
+              ),
+            if (report.activeParameterIds.contains('energy') &&
+                report.activeParameterIds.contains('sleep_hours'))
+              _ReportRow(
+                label: 'Энергия >= 8 и сон < 6 ч',
+                value: '${report.highEnergyLowSleepDays}',
+              ),
+            if (report.activeParameterIds.contains('social_load') ||
+                report.activeParameterIds.contains('sensory_load'))
+              _ReportRow(
+                label: 'Дней с перегрузкой',
+                value: '${report.overloadDays}',
+              ),
+            if (report.activeParameterIds.contains('energy') &&
+                report.activeParameterIds.contains('sleep_hours') &&
+                report.activeParameterIds.contains('irritability'))
+              _ReportRow(
+                label: 'Периоды для обсуждения',
+                value: '${report.possibleHypomaniaDays}',
+              ),
             if (report.frequentTags.isNotEmpty)
               _ReportRow(
                 label: 'Частые теги',

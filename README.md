@@ -4,11 +4,13 @@ Minimalist privacy-first Flutter life log for regular self-observation. The app 
 
 ## MVP Scope
 
-- Daily check-in in 1-2 minutes.
+- Flat, user-configurable daily check-in without categories.
+- First-run parameter setup with scale, number, boolean, and choice values.
+- Parameter reordering, editing, activation, and JSON configuration import/export.
 - Event log for overload, conflicts, shutdown/meltdown, energy spikes, sleep disruption, task paralysis, and impulsive actions.
 - Timeline with day-level state marks.
 - Calendar with day editing and post-factum daily entries.
-- Charts for mood, sleep, energy, anxiety, irritability, social load, and sensory load.
+- Charts for active numeric parameters.
 - Period report for a specialist.
 - Manual JSON and CSV export.
 - Local-first storage, no account, no analytics, no cloud sync.
@@ -37,6 +39,7 @@ lib/
   features/
     daily/
     events/
+    parameters/
     charts/
     reports/
     settings/

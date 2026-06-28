@@ -1,5 +1,6 @@
 import '../../daily/domain/daily_entry.dart';
 import '../../events/domain/life_event.dart';
+import '../../parameters/domain/tracking_parameter.dart';
 
 class PeriodReport {
   PeriodReport({
@@ -14,6 +15,8 @@ class PeriodReport {
     required this.highEnergyLowSleepDays,
     required this.overloadDays,
     required this.possibleHypomaniaDays,
+    required this.parameterAverages,
+    required this.activeParameterIds,
     required this.frequentTags,
     required this.triggerHints,
   });
@@ -23,6 +26,7 @@ class PeriodReport {
     required DateTime to,
     required List<DailyEntry> entries,
     required List<LifeEvent> events,
+    List<TrackingParameter> parameters = const [],
   }) {
     final tags = <String, int>{};
     final triggers = <String, int>{};
@@ -56,9 +60,24 @@ class PeriodReport {
           .where((entry) => entry.energy >= 8 && entry.sleepHours < 6)
           .length,
       overloadDays: entries.where((entry) => entry.overloadScore >= 7).length,
-      possibleHypomaniaDays: entries
-          .where((entry) => entry.possibleHypomaniaPattern)
-          .length,
+      possibleHypomaniaDays:
+          entries.where((entry) => entry.possibleHypomaniaPattern).length,
+      parameterAverages: [
+        for (final parameter in parameters.where(
+          (parameter) =>
+              parameter.kind == TrackingParameterKind.scale ||
+              parameter.kind == TrackingParameterKind.number,
+        ))
+          if (_valuesFor(entries, parameter.id).isNotEmpty)
+            ParameterAverage(
+              id: parameter.id,
+              name: parameter.name,
+              unit: parameter.unit,
+              average: _avg(_valuesFor(entries, parameter.id)),
+              count: _valuesFor(entries, parameter.id).length,
+            ),
+      ],
+      activeParameterIds: parameters.map((parameter) => parameter.id).toSet(),
       frequentTags: _top(tags),
       triggerHints: _top(triggers),
     );
@@ -75,6 +94,8 @@ class PeriodReport {
   final int highEnergyLowSleepDays;
   final int overloadDays;
   final int possibleHypomaniaDays;
+  final List<ParameterAverage> parameterAverages;
+  final Set<String> activeParameterIds;
   final List<String> frequentTags;
   final List<String> triggerHints;
 
@@ -91,6 +112,8 @@ class PeriodReport {
       'high_energy_low_sleep_days': highEnergyLowSleepDays,
       'overload_days': overloadDays,
       'possible_hypomania_pattern_days': possibleHypomaniaDays,
+      'parameter_averages':
+          parameterAverages.map((summary) => summary.toJson()).toList(),
       'frequent_tags': frequentTags,
       'trigger_hints': triggerHints,
     };
@@ -101,9 +124,45 @@ class PeriodReport {
     return values.reduce((left, right) => left + right) / values.length;
   }
 
+  static List<num> _valuesFor(
+    List<DailyEntry> entries,
+    String parameterId,
+  ) {
+    return entries
+        .map((entry) => entry.parameterValues[parameterId])
+        .whereType<num>()
+        .toList();
+  }
+
   static List<String> _top(Map<String, int> values) {
     final entries = values.entries.toList()
       ..sort((left, right) => right.value.compareTo(left.value));
     return entries.take(8).map((entry) => entry.key).toList();
+  }
+}
+
+class ParameterAverage {
+  const ParameterAverage({
+    required this.id,
+    required this.name,
+    required this.unit,
+    required this.average,
+    required this.count,
+  });
+
+  final String id;
+  final String name;
+  final String unit;
+  final double average;
+  final int count;
+
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'unit': unit,
+      'average': average,
+      'count': count,
+    };
   }
 }

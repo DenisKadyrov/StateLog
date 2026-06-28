@@ -23,6 +23,7 @@ class DailyEntry {
     required this.depression,
     required this.hypomania,
     required this.autismRelated,
+    required this.parameterValues,
     required this.tags,
     required this.notes,
   });
@@ -74,6 +75,7 @@ class DailyEntry {
         'shutdown': 0,
         'meltdown': 0,
       },
+      parameterValues: const {},
       tags: const [],
       notes: '',
     );
@@ -103,6 +105,7 @@ class DailyEntry {
   final Map<String, int> depression;
   final Map<String, int> hypomania;
   final Map<String, int> autismRelated;
+  final Map<String, Object?> parameterValues;
   final List<String> tags;
   final String notes;
 
@@ -147,6 +150,7 @@ class DailyEntry {
     Map<String, int>? depression,
     Map<String, int>? hypomania,
     Map<String, int>? autismRelated,
+    Map<String, Object?>? parameterValues,
     List<String>? tags,
     String? notes,
   }) {
@@ -172,6 +176,7 @@ class DailyEntry {
       depression: depression ?? this.depression,
       hypomania: hypomania ?? this.hypomania,
       autismRelated: autismRelated ?? this.autismRelated,
+      parameterValues: parameterValues ?? this.parameterValues,
       tags: tags ?? this.tags,
       notes: notes ?? this.notes,
     );
@@ -203,6 +208,7 @@ class DailyEntry {
       'depression': depression,
       'hypomania': hypomania,
       'autism_related': autismRelated,
+      'parameter_values': parameterValues,
       'tags': tags,
       'notes': notes,
       'flags': {

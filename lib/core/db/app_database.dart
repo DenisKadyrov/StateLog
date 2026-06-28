@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,7 +9,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 class AppDatabase {
   AppDatabase(this._secureStorage);
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
   static const _passphraseKey = 'state_log.db.passphrase';
 
   final FlutterSecureStorage _secureStorage;
@@ -30,11 +31,16 @@ class AppDatabase {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
-        await _createSchema(db);
+        await _createLegacySchema(db);
+        await _createTrackingSchema(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1) {
-          await _createSchema(db);
+          await _createLegacySchema(db);
+        }
+        if (oldVersion < 2) {
+          await _createTrackingSchema(db);
+          await _migrateLegacyTrackingData(db);
         }
       },
     );
@@ -51,6 +57,7 @@ class AppDatabase {
   Future<void> deleteAllData() async {
     final db = await instance;
     await db.transaction((txn) async {
+      await txn.delete('tracking_values');
       await txn.delete('entry_tags');
       await txn.delete('tags');
       await txn.delete('symptom_metrics');
@@ -65,14 +72,13 @@ class AppDatabase {
 
     final random = Random.secure();
     final bytes = List<int>.generate(48, (_) => random.nextInt(256));
-    final passphrase = bytes
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final passphrase =
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     await _secureStorage.write(key: _passphraseKey, value: passphrase);
     return passphrase;
   }
 
-  Future<void> _createSchema(Database db) async {
+  Future<void> _createLegacySchema(Database db) async {
     await db.execute('''
       CREATE TABLE daily_entries (
         id TEXT PRIMARY KEY,
@@ -157,4 +163,220 @@ class AppDatabase {
       'CREATE INDEX idx_symptom_metrics_entry ON symptom_metrics(entry_id)',
     );
   }
+
+  Future<void> _createTrackingSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS tracking_parameters (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        archived INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL,
+        current_version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS tracking_parameter_versions (
+        id TEXT PRIMARY KEY,
+        parameter_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        config_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(parameter_id, version),
+        FOREIGN KEY(parameter_id)
+          REFERENCES tracking_parameters(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS tracking_values (
+        entry_id TEXT NOT NULL,
+        parameter_id TEXT NOT NULL,
+        parameter_version_id TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(entry_id, parameter_id),
+        FOREIGN KEY(entry_id) REFERENCES daily_entries(id) ON DELETE CASCADE,
+        FOREIGN KEY(parameter_id)
+          REFERENCES tracking_parameters(id) ON DELETE RESTRICT,
+        FOREIGN KEY(parameter_version_id)
+          REFERENCES tracking_parameter_versions(id) ON DELETE RESTRICT
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tracking_values_parameter '
+      'ON tracking_values(parameter_id)',
+    );
+  }
+
+  Future<void> _migrateLegacyTrackingData(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    for (final parameter in _legacyParameters) {
+      final id = parameter['id']! as String;
+      await db.insert(
+        'tracking_parameters',
+        {
+          'id': id,
+          'name': parameter['name'],
+          'kind': parameter['kind'],
+          'active': 1,
+          'archived': 0,
+          'position': parameter['position'],
+          'current_version': 1,
+          'created_at': now,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await db.insert(
+        'tracking_parameter_versions',
+        {
+          'id': '${id}_v1',
+          'parameter_id': id,
+          'version': 1,
+          'config_json': jsonEncode(parameter['config']),
+          'created_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+
+    final entries = await db.query('daily_entries');
+    for (final entry in entries) {
+      for (final parameter in _legacyParameters) {
+        final id = parameter['id']! as String;
+        await db.insert(
+          'tracking_values',
+          {
+            'entry_id': entry['id'],
+            'parameter_id': id,
+            'parameter_version_id': '${id}_v1',
+            'value_json': jsonEncode(entry[id]),
+            'updated_at': entry['updated_at'],
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    }
+  }
+
+  static const List<Map<String, Object?>> _legacyParameters = [
+    {
+      'id': 'mood',
+      'name': 'Настроение',
+      'kind': 'scale',
+      'position': 0,
+      'config': {
+        'min': -5,
+        'max': 5,
+        'step': 1,
+        'default': 0,
+        'unit': '',
+        'min_label': 'спад',
+        'max_label': 'подъём',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'energy',
+      'name': 'Энергия',
+      'kind': 'scale',
+      'position': 1,
+      'config': {
+        'min': 0,
+        'max': 10,
+        'step': 1,
+        'default': 5,
+        'unit': '',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'anxiety',
+      'name': 'Тревога',
+      'kind': 'scale',
+      'position': 2,
+      'config': {
+        'min': 0,
+        'max': 10,
+        'step': 1,
+        'default': 0,
+        'unit': '',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'irritability',
+      'name': 'Раздражительность',
+      'kind': 'scale',
+      'position': 3,
+      'config': {
+        'min': 0,
+        'max': 10,
+        'step': 1,
+        'default': 0,
+        'unit': '',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'sleep_hours',
+      'name': 'Сон',
+      'kind': 'number',
+      'position': 4,
+      'config': {
+        'min': 0,
+        'max': 24,
+        'step': 0.5,
+        'default': 7,
+        'unit': 'ч',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'social_load',
+      'name': 'Социальная нагрузка',
+      'kind': 'scale',
+      'position': 5,
+      'config': {
+        'min': 0,
+        'max': 10,
+        'step': 1,
+        'default': 0,
+        'unit': '',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+    {
+      'id': 'sensory_load',
+      'name': 'Сенсорная нагрузка',
+      'kind': 'scale',
+      'position': 6,
+      'config': {
+        'min': 0,
+        'max': 10,
+        'step': 1,
+        'default': 0,
+        'unit': '',
+        'min_label': '',
+        'max_label': '',
+        'options': <Object?>[],
+      },
+    },
+  ];
 }
